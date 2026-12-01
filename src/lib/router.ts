@@ -10,6 +10,7 @@ export type Route =
   | { name: 'daily'; date: string | null }
   | { name: 'trends' }
   | { name: 'report' }
+  | { name: 'cough'; night: string | null }
   | { name: 'settings' }
   | { name: 'guide' }
 
@@ -26,6 +27,8 @@ export function parseRoute(hash: string): Route {
       return { name: 'trends' }
     case 'report':
       return { name: 'report' }
+    case 'cough':
+      return { name: 'cough', night: /^\d{4}-\d{2}-\d{2}$/.test(parts[1] ?? '') ? parts[1] : null }
     case 'settings':
       return { name: 'settings' }
     case 'guide':

@@ -3,6 +3,7 @@
 // 缺了必要欄位的列直接丟掉，其他欄位型別不對的補成安全的預設值。
 
 import { isDateKey, toDateKey } from './dates'
+import { COUGH_PERIODS, emptyPeriods, normalizePeriod } from './longCough'
 import { cleanSettings } from './settings'
 import type {
   Amount,
@@ -16,6 +17,7 @@ import type {
   Energy,
   MedLog,
   Medication,
+  NightCough,
   SettingKey,
   SettingRow,
   SleepState,
@@ -182,4 +184,21 @@ export function sanitizeMedLog(raw: unknown): MedLog | null {
   const slot = text(raw.slot)
   if (!sync || !givenAt || !medicationId || !slot || !isDateKey(raw.date)) return null
   return { ...sync, date: raw.date, medicationId, slot, givenAt }
+}
+
+/** 長咳嗽：一晚一筆，id 就是那一晚開始的日期。時段的次數不對就當成 0。 */
+export function sanitizeNightCough(raw: unknown): NightCough | null {
+  if (!isObject(raw)) return null
+  const sync = syncFields(raw)
+  if (!sync) return null
+  const night = isDateKey(raw.night) ? raw.night : isDateKey(raw.id) ? raw.id : null
+  if (!night) return null
+  const periods = emptyPeriods()
+  const rawPeriods = isObject(raw.periods) ? raw.periods : {}
+  for (const p of COUGH_PERIODS) {
+    const item = rawPeriods[p]
+    if (!isObject(item)) continue
+    periods[p] = normalizePeriod({ count: finite(item.count) ? item.count : 0, eating: item.eating === true })
+  }
+  return { ...sync, id: night, night, periods }
 }

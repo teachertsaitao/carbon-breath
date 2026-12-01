@@ -9,16 +9,21 @@
 import { placeLineLabels } from './chartLabels'
 import { ageText, formatDateFull, formatDateShort, formatDateWeekday } from './dates'
 import { APPETITE_LABEL, APPETITES, COUGH_LABEL, COUGH_LEVELS, ENERGIES, ENERGY_LABEL } from './labels'
+import { COUGH_PERIODS, nightShort, nightTotal, PERIOD_LABEL, PERIOD_RANGE_SHORT } from './longCough'
 import { buildPdf, type PdfPageImage } from './pdf'
 import {
   countsText,
+  longCoughText,
+  nightRows,
   reportFilename,
   reportRows,
   reportTitle,
   type ReportData,
   type ReportDay,
+  type NightRow,
   type ReportRow,
 } from './report'
+import type { NightCough } from './types'
 import { formatRate } from './stats'
 
 // 版面的單位是「96 dpi 的 A4」：794 × 1123。實際畫的時候放大 2 倍，印出來才夠清楚。
@@ -257,6 +262,7 @@ function drawSummary(pen: Pen, d: ReportData): void {
     ['咳嗽', countsText(d.cough, COUGH_LABEL, COUGH_LEVELS) || '沒有紀錄'],
     ['食慾', countsText(d.appetite, APPETITE_LABEL, APPETITES) || '沒有紀錄'],
     ['精神', countsText(d.energy, ENERGY_LABEL, ENERGIES) || '沒有紀錄'],
+    ['長咳嗽', longCoughText(d.longCough) || '沒有紀錄'],
     ['其他狀態', d.otherCount > 0 ? `淺眠或清醒休息時量了 ${d.otherCount} 筆，不列入左邊的統計` : '沒有淺眠或清醒休息時量的紀錄'],
   ]
 
@@ -514,6 +520,112 @@ function drawTable(pen: Pen, d: ReportData): void {
   }
 }
 
+// ── 長咳嗽 ──────────────────────────────────────────
+
+const NIGHT_DATE_W = 110
+const NIGHT_PERIOD_W = 82
+const NIGHT_TOTAL_W = CW - NIGHT_DATE_W - NIGHT_PERIOD_W * COUGH_PERIODS.length
+const NIGHT_HEADER_H = 34
+
+/** 長咳嗽表格第 i 欄的中心（0–5 是各時段，6 是合計） */
+function nightColCenter(i: number): number {
+  const left = MX + NIGHT_DATE_W + NIGHT_PERIOD_W * i
+  return i < COUGH_PERIODS.length ? left + NIGHT_PERIOD_W / 2 : left + NIGHT_TOTAL_W / 2
+}
+
+function nightHeader(pen: Pen): void {
+  const { ctx } = pen
+  text(ctx, '哪一晚', MX, pen.y + 15, { size: 11.5, weight: 500, color: INK2 })
+  COUGH_PERIODS.forEach((p, i) => {
+    text(ctx, PERIOD_LABEL[p], nightColCenter(i), pen.y + 15, { size: 11.5, weight: 500, color: INK2, align: 'center' })
+    text(ctx, PERIOD_RANGE_SHORT[p], nightColCenter(i), pen.y + 28, { size: 9.5, color: INK3, align: 'center' })
+  })
+  text(ctx, '合計', nightColCenter(COUGH_PERIODS.length), pen.y + 15, { size: 11.5, weight: 500, color: INK2, align: 'center' })
+  pen.y += NIGHT_HEADER_H
+  line(ctx, MX, pen.y, PAGE_W - MX, pen.y, INK2)
+}
+
+/** 「食」的小標籤 */
+function eatingTag(ctx: Ctx, x: number, baseline: number): void {
+  const w = 14
+  const h = 13
+  const top = baseline - 10.5
+  const r = 3
+  ctx.beginPath()
+  ctx.moveTo(x + r, top)
+  ctx.arcTo(x + w, top, x + w, top + h, r)
+  ctx.arcTo(x + w, top + h, x, top + h, r)
+  ctx.arcTo(x, top + h, x, top, r)
+  ctx.arcTo(x, top, x + w, top, r)
+  ctx.closePath()
+  ctx.fillStyle = INK
+  ctx.fill()
+  text(ctx, '食', x + w / 2, baseline - 0.5, { size: 9.5, weight: 700, color: '#ffffff', align: 'center' })
+}
+
+function nightRow(pen: Pen, night: string, record: NightCough | null): void {
+  const { ctx } = pen
+  const base = pen.y + rowBase(pen)
+  text(ctx, nightShort(night), MX, base, { size: 12.5 })
+  if (!record) {
+    for (let i = 0; i <= COUGH_PERIODS.length; i++) text(ctx, '—', nightColCenter(i), base, { size: 12.5, color: INK3, align: 'center' })
+  } else {
+    COUGH_PERIODS.forEach((p, i) => {
+      const { count, eating } = record.periods[p]
+      const cx = nightColCenter(i)
+      if (count === 0) {
+        text(ctx, '0', cx, base, { size: 12.5, color: INK3, align: 'center' })
+        return
+      }
+      setFont(ctx, 12.5, 700)
+      const numW = ctx.measureText(String(count)).width
+      const width = eating ? numW + 4 + 14 : numW
+      const start = cx - width / 2
+      text(ctx, String(count), start, base, { size: 12.5, weight: 700 })
+      if (eating) eatingTag(ctx, start + numW + 4, base)
+    })
+    const total = nightTotal(record)
+    text(ctx, String(total), nightColCenter(COUGH_PERIODS.length), base, {
+      size: 12.5,
+      weight: total > 0 ? 700 : 400,
+      color: total > 0 ? INK : INK3,
+      align: 'center',
+    })
+  }
+  pen.y += pen.sp.row
+  line(ctx, MX, pen.y, PAGE_W - MX, pen.y, FAINT)
+}
+
+function nightGapRow(pen: Pen, row: Extract<NightRow, { kind: 'gap' }>): void {
+  const { ctx } = pen
+  const base = pen.y + rowBase(pen)
+  const label = `${nightShort(row.from)} – ${nightShort(row.to)}`
+  text(ctx, label, MX, base, { size: 12.5 })
+  const width = ctx.measureText(label).width
+  text(ctx, `這 ${row.count} 晚沒有紀錄`, MX + width + 18, base, { size: 12.5, color: INK3 })
+  pen.y += pen.sp.row
+  line(ctx, MX, pen.y, PAGE_W - MX, pen.y, FAINT)
+}
+
+/** 長咳嗽：每一晚各時段的次數。整段期間都沒有紀錄就不畫這一節（摘要裡已經寫「沒有紀錄」） */
+function drawLongCough(pen: Pen, d: ReportData): void {
+  if (d.longCough.summary.recordedNights === 0) return
+  section(pen, '長咳嗽（每晚從 22:00 算到隔天 22:00）', NIGHT_HEADER_H + pen.sp.row * 3)
+  pen.y += 4
+  nightHeader(pen)
+  for (const row of nightRows(d.longCough.nights)) {
+    if (need(pen, pen.sp.row)) nightHeader(pen)
+    if (row.kind === 'gap') nightGapRow(pen, row)
+    else nightRow(pen, row.night, row.record)
+  }
+  need(pen, 20)
+  pen.y += 16
+  const { ctx } = pen
+  eatingTag(ctx, MX, pen.y)
+  text(ctx, '＝這個時段裡有因為進食（吃東西、喝水）而咳的。「—」＝那一晚沒有紀錄。', MX + 18, pen.y, { size: 11, color: INK2 })
+  pen.y += 2
+}
+
 function drawEntries(pen: Pen, d: ReportData): void {
   section(pen, '個別紀錄與備註', 60)
   pen.y += 14
@@ -580,6 +692,7 @@ function layout(d: ReportData, sp: Spacing, scale: number, only: number | null):
   drawSummary(pen, d)
   drawChart(pen, d)
   drawTable(pen, d)
+  drawLongCough(pen, d)
   drawEntries(pen, d)
   drawFooters(pen)
   return pen.pages

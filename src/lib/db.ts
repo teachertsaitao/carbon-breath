@@ -6,14 +6,17 @@ import { useSyncExternalStore } from 'react'
 import { toDateKey } from './dates'
 import { DEFAULT_SETTINGS } from './defaults'
 import { getDeviceId, getPref, newId } from './device'
+import { emptyPeriods, normalizePeriod } from './longCough'
 import { mergeSettings } from './settings'
 import type {
   BreathRecord,
+  CoughPeriod,
   CountMode,
   DailyLog,
   EffortSign,
   MedLog,
   Medication,
+  NightCough,
   SettingKey,
   SettingRow,
   Settings,
@@ -29,6 +32,7 @@ export type AppDB = Dexie & {
   weights: EntityTable<WeightRecord, 'id'>
   medications: EntityTable<Medication, 'id'>
   medLogs: EntityTable<MedLog, 'id'>
+  nightCoughs: EntityTable<NightCough, 'id'>
 }
 
 export const db = new Dexie('carbon-breath') as AppDB
@@ -42,6 +46,10 @@ db.version(1).stores({
   weights: 'id, date, updatedAt',
   medications: 'id, updatedAt',
   medLogs: 'id, date, updatedAt',
+})
+// 第 2 版（v0.3.0）：加上長咳嗽，一晚一筆。原本的資料不受影響。
+db.version(2).stores({
+  nightCoughs: 'id, night, updatedAt',
 })
 
 // 一開始就把資料庫打開；打不開（例如無痕模式不允許儲存）就記下原因，讓畫面顯示說明
@@ -204,6 +212,66 @@ export function useDailyLogs(): DailyLog[] | undefined {
   return useLiveQuery(async () => {
     const all = await db.dailyLogs.orderBy('date').toArray()
     return all.filter((l) => !l.deletedAt)
+  }, [])
+}
+
+// ── 長咳嗽 ──────────────────────────────────────────
+
+/** 這一晚的紀錄；還沒有就先建一筆全部是 0 的 */
+function newNight(night: string, now: string): NightCough {
+  return {
+    id: night,
+    night,
+    createdAt: now,
+    updatedAt: now,
+    deletedAt: null,
+    deviceId: getDeviceId(),
+    periods: emptyPeriods(),
+  }
+}
+
+/**
+ * 改某一晚某個時段的長咳嗽：delta 是次數要加減多少（＋1／－1），eating 是「有因為進食」要不要勾。
+ * 用 transaction 包起來，連按好幾下也不會漏算。
+ */
+export async function changeNightCough(
+  night: string,
+  period: CoughPeriod,
+  change: { delta?: number; eating?: boolean },
+): Promise<void> {
+  await db.transaction('rw', db.nightCoughs, async () => {
+    const now = nowIso()
+    const existing = await db.nightCoughs.get(night)
+    const base = existing && !existing.deletedAt ? existing : newNight(night, now)
+    const current = base.periods[period]
+    const next = normalizePeriod({
+      count: current.count + (change.delta ?? 0),
+      eating: change.eating ?? current.eating,
+    })
+    await db.nightCoughs.put({
+      ...base,
+      periods: { ...base.periods, [period]: next },
+      deletedAt: null,
+      updatedAt: now,
+      deviceId: getDeviceId(),
+    })
+  })
+}
+
+/** 「這一晚沒有長咳嗽」：建一筆全部是 0 的紀錄（已經有紀錄就不動） */
+export async function confirmNoLongCough(night: string): Promise<void> {
+  await db.transaction('rw', db.nightCoughs, async () => {
+    const existing = await db.nightCoughs.get(night)
+    if (existing && !existing.deletedAt) return
+    await db.nightCoughs.put(newNight(night, nowIso()))
+  })
+}
+
+/** 所有長咳嗽紀錄（沒被刪除的），由舊到新。資料還在讀取時回傳 undefined。 */
+export function useNightCoughs(): NightCough[] | undefined {
+  return useLiveQuery(async () => {
+    const all = await db.nightCoughs.orderBy('night').toArray()
+    return all.filter((n) => !n.deletedAt)
   }, [])
 }
 

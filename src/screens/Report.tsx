@@ -6,12 +6,12 @@ import { ChevronLeft } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button, ChoiceGroup, Field, INPUT_CLASS } from '../components/ui'
 import { addDays, formatDateFull, toDateKey } from '../lib/dates'
-import { useBreaths, useDailyLogs, useSettings } from '../lib/db'
+import { useBreaths, useDailyLogs, useNightCoughs, useSettings } from '../lib/db'
 import { isIOS, isStandalone, usePref } from '../lib/device'
 import { canShareFile, downloadFile, shareFile } from '../lib/files'
 import { useNow, useScrollLock } from '../lib/hooks'
 import { APPETITE_LABEL, APPETITES, COUGH_LABEL, COUGH_LEVELS, ENERGIES, ENERGY_LABEL } from '../lib/labels'
-import { buildReport, checkReportRange, countsText, type ReportData } from '../lib/report'
+import { buildReport, checkReportRange, countsText, longCoughText, type ReportData } from '../lib/report'
 import { renderReport } from '../lib/reportRender'
 import { navigate } from '../lib/router'
 import { formatRate } from '../lib/stats'
@@ -64,6 +64,7 @@ function Summary({ data }: { data: ReportData }) {
       <SummaryRow label="咳嗽">{countsText(data.cough, COUGH_LABEL, COUGH_LEVELS) || '沒有紀錄'}</SummaryRow>
       <SummaryRow label="食慾">{countsText(data.appetite, APPETITE_LABEL, APPETITES) || '沒有紀錄'}</SummaryRow>
       <SummaryRow label="精神">{countsText(data.energy, ENERGY_LABEL, ENERGIES) || '沒有紀錄'}</SummaryRow>
+      <SummaryRow label="長咳嗽">{longCoughText(data.longCough) || '沒有紀錄'}</SummaryRow>
     </dl>
   )
 }
@@ -111,6 +112,7 @@ export function ReportScreen() {
   const settings = useSettings()
   const breaths = useBreaths()
   const logs = useDailyLogs()
+  const nightCoughs = useNightCoughs()
   const today = toDateKey(useNow())
 
   const [rangePref, setRangePref] = usePref('reportRange', '14')
@@ -122,8 +124,11 @@ export function ReportScreen() {
   const rangeError = checkReportRange(from, to, today)
 
   const data = useMemo(
-    () => (settings && breaths && logs && !rangeError ? buildReport(breaths, logs, settings, from, to, today) : null),
-    [settings, breaths, logs, rangeError, from, to, today],
+    () =>
+      settings && breaths && logs && nightCoughs && !rangeError
+        ? buildReport(breaths, logs, settings, from, to, today, nightCoughs)
+        : null,
+    [settings, breaths, logs, nightCoughs, rangeError, from, to, today],
   )
 
   const [output, setOutput] = useState<Output | null>(null)

@@ -5,11 +5,12 @@ import { useEffect, useRef, useState } from 'react'
 import { Page } from '../components/Layout'
 import { Button, ChoiceGroup, Field, INPUT_CLASS, Section } from '../components/ui'
 import { buildBackupFile, deliverBackupFile, importBackup, parseBackup } from '../lib/backup'
-import { formatDateTimeRelative } from '../lib/dates'
+import { formatDateFull, formatDateTimeRelative } from '../lib/dates'
 import { resetSetting, saveSetting, useBreaths, useDailyLogs, useSettings } from '../lib/db'
 import { canVibrate, usePref } from '../lib/device'
 import { DISCLAIMER } from '../lib/labels'
 import { navigate } from '../lib/router'
+import { CHANGELOG } from '../lib/changelog'
 import { APP_VERSION } from '../lib/version'
 
 /** 文字欄位：離開欄位時才儲存 */
@@ -323,7 +324,7 @@ export function SettingsScreen() {
           />
         </div>
         <p className="mt-3 text-sm text-fg-2">
-          匯入不會蓋掉手機裡原有的紀錄：手機裡沒有的會加進來；兩邊都有的呼吸紀錄以比較新的為準；同一天的每日紀錄和設定，一邊沒填的會用另一邊的補上。
+          匯入不會蓋掉手機裡原有的紀錄：手機裡沒有的會加進來；兩邊都有的呼吸紀錄以比較新的為準；同一天的每日紀錄和設定，一邊沒填的會用另一邊的補上；同一晚的長咳嗽，一邊沒記的時段也會用另一邊的補上。
         </p>
         {backupMessage && (
           <p
@@ -345,7 +346,23 @@ export function SettingsScreen() {
           <ChevronRight size={20} className="text-fg-3" aria-hidden />
         </button>
         <p className="mt-4 text-[15px] leading-relaxed text-fg-2">{DISCLAIMER}</p>
-        <p className="mt-3 text-sm text-fg-3">版本 {APP_VERSION}</p>
+      </Section>
+
+      <Section title="更新日誌">
+        <p className="text-sm text-fg-2">版本 {APP_VERSION}</p>
+        {CHANGELOG.map((entry) => (
+          <div key={entry.version} className="mt-4">
+            <p className="text-[15px] font-bold tabular-nums">
+              {entry.version}
+              <span className="ml-2 font-normal text-fg-2">{formatDateFull(entry.date)}</span>
+            </p>
+            <ul className="mt-1 list-disc pl-5 text-[15px] leading-relaxed">
+              {entry.items.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </div>
+        ))}
       </Section>
     </Page>
   )

@@ -8,12 +8,15 @@ import {
   checkReportRange,
   countsText,
   isEmptyDay,
+  longCoughText,
+  nightRows,
   reportFilename,
   reportRows,
   reportTitle,
   REPORT_MAX_DAYS,
 } from './report'
-import type { BreathRecord, DailyLog, EffortSign, SleepState } from './types'
+import { emptyPeriods, nightTotal } from './longCough'
+import type { BreathRecord, DailyLog, EffortSign, NightCough, SleepState } from './types'
 
 let seq = 0
 function rec(
@@ -289,5 +292,67 @@ describe('PDF 檔', () => {
 
   it('沒有頁面會報錯', () => {
     expect(() => buildPdf([], { title: 'x', created: new Date() })).toThrow()
+  })
+})
+
+describe('回診報告：長咳嗽', () => {
+  const S = DEFAULT_SETTINGS
+  function nightRec(night: string, periods: Partial<NightCough['periods']>, deleted = false): NightCough {
+    return {
+      id: night,
+      night,
+      createdAt: '',
+      updatedAt: '',
+      deletedAt: deleted ? '2026-10-10T00:00:00.000Z' : null,
+      deviceId: 'test',
+      periods: { ...emptyPeriods(), ...periods },
+    }
+  }
+
+  it('報告期間裡的每一晚（以晚上 22:00 那天算），沒有紀錄的是 null', () => {
+    const nights = [
+      nightRec('2026-09-30', { evening: { count: 9, eating: false } }), // 期間之前
+      nightRec('2026-10-01', { midnight: { count: 2, eating: false }, morning: { count: 1, eating: true } }),
+      nightRec('2026-10-03', {}), // 有記錄，整晚沒咳
+      nightRec('2026-10-04', { evening: { count: 5, eating: false } }, true), // 已刪除
+    ]
+    const r = buildReport([], [], S, '2026-10-01', '2026-10-04', '2026-10-05', nights)
+    expect(r.longCough.nights.map((n) => [n.night, n.record ? nightTotal(n.record) : null])).toEqual([
+      ['2026-10-01', 3],
+      ['2026-10-02', null],
+      ['2026-10-03', 0],
+      ['2026-10-04', null],
+    ])
+    expect(r.longCough.summary).toMatchObject({ recordedNights: 2, total: 3, eatingCount: 1 })
+    expect(longCoughText(r.longCough)).toBe('2 晚有紀錄，共 3 次（最多：半夜 2 次）')
+  })
+
+  it('摘要的寫法：沒有紀錄、都沒咳、並列最多', () => {
+    const none = buildReport([], [], S, '2026-10-01', '2026-10-03', '2026-10-05', [])
+    expect(longCoughText(none.longCough)).toBe('')
+    const zero = buildReport([], [], S, '2026-10-01', '2026-10-03', '2026-10-05', [nightRec('2026-10-02', {})])
+    expect(longCoughText(zero.longCough)).toBe('1 晚有紀錄，都沒有長咳嗽')
+    const tie = buildReport([], [], S, '2026-10-01', '2026-10-03', '2026-10-05', [
+      nightRec('2026-10-02', { evening: { count: 2, eating: false }, dawn: { count: 2, eating: false } }),
+    ])
+    expect(longCoughText(tie.longCough)).toBe('1 晚有紀錄，共 4 次（最多：晚上 2 次、清晨 2 次）')
+  })
+
+  it('表格的列：連續 2 晚以上沒有紀錄合成一列', () => {
+    const rec = nightRec('2026-10-01', { evening: { count: 1, eating: false } })
+    const rows = nightRows([
+      { night: '2026-10-01', record: rec },
+      { night: '2026-10-02', record: null },
+      { night: '2026-10-03', record: rec },
+      { night: '2026-10-04', record: null },
+      { night: '2026-10-05', record: null },
+      { night: '2026-10-06', record: null },
+    ])
+    expect(rows).toEqual([
+      { kind: 'night', night: '2026-10-01', record: rec },
+      { kind: 'night', night: '2026-10-02', record: null },
+      { kind: 'night', night: '2026-10-03', record: rec },
+      { kind: 'gap', from: '2026-10-04', to: '2026-10-06', count: 3 },
+    ])
   })
 })

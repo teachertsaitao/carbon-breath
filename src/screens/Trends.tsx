@@ -1,19 +1,21 @@
-// 趨勢：呼吸次數和咳嗽的圖表（7／14／30 天），下面是這段期間的每一筆呼吸紀錄。
+// 趨勢：呼吸次數、咳嗽、長咳嗽的圖表（7／14／30 天），下面是這段期間的每一筆呼吸紀錄。
 
 import { Plus, Siren, TriangleAlert } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { AlertCard } from '../components/AlertCard'
 import { CoughChart } from '../components/charts/CoughChart'
+import { LongCoughChart } from '../components/charts/LongCoughChart'
 import { SrrChart } from '../components/charts/SrrChart'
 import { Page } from '../components/Layout'
 import { RecordFields, type RecordFieldValues } from '../components/RecordFields'
 import { Button, ChoiceGroup, Notice, Sheet } from '../components/ui'
 import { evaluateAll } from '../lib/alerts'
 import { addDays, formatDateRelative, formatTime, toDateKey } from '../lib/dates'
-import { deleteBreath, restoreBreath, updateBreath, useBreaths, useDailyLogs, useSettings } from '../lib/db'
+import { deleteBreath, restoreBreath, updateBreath, useBreaths, useDailyLogs, useNightCoughs, useSettings } from '../lib/db'
 import { usePref } from '../lib/device'
 import { useNow } from '../lib/hooks'
 import { MODE_LABEL, STATE_LABEL } from '../lib/labels'
+import { currentNight } from '../lib/longCough'
 import { navigate } from '../lib/router'
 import { currentBaseline } from '../lib/stats'
 import type { AlertLevel, AlertResult, BreathRecord, Settings } from '../lib/types'
@@ -152,6 +154,7 @@ export function TrendsScreen() {
   const settings = useSettings()
   const breaths = useBreaths()
   const logs = useDailyLogs()
+  const nights = useNightCoughs()
   const now = useNow()
   const [range, setRange] = usePref('trendRange', '7')
   const [openId, setOpenId] = useState<string | null>(null)
@@ -168,7 +171,7 @@ export function TrendsScreen() {
     [settings, breaths],
   )
 
-  if (!settings || !breaths || !logs || !alerts) return <Page title="趨勢">{null}</Page>
+  if (!settings || !breaths || !logs || !nights || !alerts) return <Page title="趨勢">{null}</Page>
 
   const today = toDateKey(now)
   const days = range === '14' ? 14 : range === '30' ? 30 : 7
@@ -203,6 +206,7 @@ export function TrendsScreen() {
       <div className="mt-4 flex flex-col gap-4">
         <SrrChart breaths={breaths} days={days} today={today} thresholds={settings.thresholds} baseline={baseline} />
         <CoughChart logs={logs} days={days} today={today} />
+        <LongCoughChart nights={nights} days={days} current={currentNight(now)} />
       </div>
 
       <section className="mt-7">

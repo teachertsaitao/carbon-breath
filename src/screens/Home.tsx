@@ -9,9 +9,10 @@ import { Page } from '../components/Layout'
 import { Button, Notice, Sheet } from '../components/ui'
 import { coughComparison, homeStatus, type Light } from '../lib/alerts'
 import { formatDateLong, formatDateShort, formatDateTimeRelative, toDateKey } from '../lib/dates'
-import { dailyFilledCount, useBreaths, useDailyLogs, useSettings } from '../lib/db'
+import { dailyFilledCount, useBreaths, useDailyLogs, useNightCoughs, useSettings } from '../lib/db'
 import { useNow } from '../lib/hooks'
 import { DISCLAIMER, YELLOW_ADVICE, describeAlert } from '../lib/labels'
+import { currentNight, nightTitle, nightTotal } from '../lib/longCough'
 import { navigate } from '../lib/router'
 import { hasPhone } from '../lib/settings'
 import { formatRate } from '../lib/stats'
@@ -50,10 +51,11 @@ export function HomeScreen() {
   const settings = useSettings()
   const breaths = useBreaths()
   const logs = useDailyLogs()
+  const nights = useNightCoughs()
   const now = useNow()
   const [callOpen, setCallOpen] = useState(false)
 
-  if (!settings || !breaths || !logs) return <Page title=" ">{null}</Page>
+  if (!settings || !breaths || !logs || !nights) return <Page title=" ">{null}</Page>
 
   const t = settings.thresholds
   const today = toDateKey(now)
@@ -64,6 +66,8 @@ export function HomeScreen() {
   const filled = dailyFilledCount(todayLog)
   const cough = coughComparison(logs, today)
   const missing = t.baselineMinCount - baseline.count
+  const night = currentNight(now)
+  const nightRecord = nights.find((n) => n.night === night)
 
   return (
     <>
@@ -169,6 +173,12 @@ export function HomeScreen() {
             detail="咳嗽、食慾、精神、活動"
             value={filled > 0 ? `已填 ${filled} 項` : '還沒填'}
             onClick={() => navigate('/daily')}
+          />
+          <Row
+            label="長咳嗽"
+            detail={nightTitle(night)}
+            value={nightRecord ? `${nightTotal(nightRecord)} 次` : '還沒記'}
+            onClick={() => navigate('/cough')}
           />
           <Row
             label="聯絡醫院"

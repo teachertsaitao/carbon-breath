@@ -9,6 +9,7 @@ import { navigate, useRoute } from './lib/router'
 import { DailyScreen } from './screens/Daily'
 import { GuideScreen } from './screens/Guide'
 import { HomeScreen } from './screens/Home'
+import { LongCoughScreen } from './screens/LongCough'
 import { ManualScreen } from './screens/Manual'
 import { MeasureScreen } from './screens/Measure'
 import { ReportScreen } from './screens/Report'
@@ -56,6 +57,7 @@ export default function App() {
     route.name === 'daily' ||
     route.name === 'trends' ||
     route.name === 'report' ||
+    route.name === 'cough' ||
     route.name === 'settings'
 
   return (
@@ -67,9 +69,12 @@ export default function App() {
       {route.name === 'daily' && <DailyScreen date={route.date} />}
       {route.name === 'trends' && <TrendsScreen />}
       {route.name === 'report' && <ReportScreen />}
+      {route.name === 'cough' && <LongCoughScreen night={route.night} />}
       {route.name === 'settings' && <SettingsScreen />}
       {route.name === 'guide' && <GuideScreen onDone={() => navigate('/settings', { replace: true })} />}
-      {showTabs && <TabBar current={route.name === 'report' ? 'trends' : route.name} />}
+      {showTabs && (
+        <TabBar current={route.name === 'report' ? 'trends' : route.name === 'cough' ? 'home' : route.name} />
+      )}
       <UpdateBanner hidden={route.name === 'measure'} />
     </>
   )

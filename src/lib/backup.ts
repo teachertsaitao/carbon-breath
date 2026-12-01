@@ -6,18 +6,20 @@ import { toDateKey } from './dates'
 import { db } from './db'
 import { getDeviceId, setPref } from './device'
 import { canShareFile, downloadFile, shareFile } from './files'
+import { mergeNightPeriods } from './longCough'
 import {
   normalizeDailyLog,
   sanitizeBreath,
   sanitizeDailyLog,
   sanitizeMedLog,
   sanitizeMedication,
+  sanitizeNightCough,
   sanitizeSettingRow,
   sanitizeWeight,
 } from './sanitize'
-import type { BackupFile, DailyLog } from './types'
+import type { BackupFile, DailyLog, NightCough } from './types'
 
-const TABLES = ['breaths', 'dailyLogs', 'settings', 'weights', 'medications', 'medLogs'] as const
+const TABLES = ['breaths', 'dailyLogs', 'settings', 'weights', 'medications', 'medLogs', 'nightCoughs'] as const
 type TableName = (typeof TABLES)[number]
 
 const PRIMARY_KEY: Record<TableName, 'id' | 'key'> = {
@@ -27,6 +29,7 @@ const PRIMARY_KEY: Record<TableName, 'id' | 'key'> = {
   weights: 'id',
   medications: 'id',
   medLogs: 'id',
+  nightCoughs: 'id',
 }
 
 const SANITIZE: Record<TableName, (raw: unknown) => object | null> = {
@@ -36,6 +39,7 @@ const SANITIZE: Record<TableName, (raw: unknown) => object | null> = {
   weights: sanitizeWeight,
   medications: sanitizeMedication,
   medLogs: sanitizeMedLog,
+  nightCoughs: sanitizeNightCough,
 }
 
 /**
@@ -43,34 +47,39 @@ const SANITIZE: Record<TableName, (raw: unknown) => object | null> = {
  * - replace：整筆以比較新的為準（一次測量是一個人在一個時間點記的，不會兩邊各改一半）
  * - fill：以比較新的為主，但它沒填的欄位用另一邊的補上
  *   （每日紀錄可能一個人填咳嗽、另一個人填食慾；設定可能一支手機填了急診電話、另一支改了醫院名稱）
+ * - night：長咳嗽，以比較新的為主；某個時段比較新的那邊是 0、另一邊有次數，就用有次數的那邊
  */
-const MERGE_MODE: Record<TableName, 'replace' | 'fill'> = {
+export type MergeMode = 'replace' | 'fill' | 'night'
+
+const MERGE_MODE: Record<TableName, MergeMode> = {
   breaths: 'replace',
   dailyLogs: 'fill',
   settings: 'fill',
   weights: 'replace',
   medications: 'replace',
   medLogs: 'replace',
+  nightCoughs: 'night',
 }
 
 // ── 匯出 ────────────────────────────────────────────
 
 export async function buildBackup(now: Date = new Date()): Promise<BackupFile> {
   // 已刪除的紀錄（deletedAt 有值）也一起匯出，合併時另一支手機才會知道這筆被刪了
-  const [breaths, dailyLogs, settings, weights, medications, medLogs] = await Promise.all([
+  const [breaths, dailyLogs, settings, weights, medications, medLogs, nightCoughs] = await Promise.all([
     db.breaths.toArray(),
     db.dailyLogs.toArray(),
     db.settings.toArray(),
     db.weights.toArray(),
     db.medications.toArray(),
     db.medLogs.toArray(),
+    db.nightCoughs.toArray(),
   ])
   return {
     app: 'carbon-breath',
     formatVersion: 1,
     exportedAt: now.toISOString(),
     deviceId: getDeviceId(),
-    data: { breaths, dailyLogs, settings, weights, medications, medLogs },
+    data: { breaths, dailyLogs, settings, weights, medications, medLogs, nightCoughs },
   }
 }
 
@@ -205,13 +214,22 @@ type Row = { updatedAt: string }
 export function mergeRow<T extends Row>(
   existing: T | undefined,
   incoming: T,
-  mode: 'replace' | 'fill',
+  mode: MergeMode,
 ): { action: MergeAction; row: T } {
   if (!existing) return { action: 'add', row: incoming }
 
   const incomingIsNewer = incoming.updatedAt > existing.updatedAt
   if (mode === 'replace') {
     return incomingIsNewer ? { action: 'update', row: incoming } : { action: 'skip', row: existing }
+  }
+  if (mode === 'night') {
+    const newer = (incomingIsNewer ? incoming : existing) as unknown as NightCough
+    const older = (incomingIsNewer ? existing : incoming) as unknown as NightCough
+    // 比較新的那邊已經刪掉這一晚：跟著刪
+    const merged: NightCough = newer.deletedAt ? newer : { ...newer, periods: mergeNightPeriods(newer.periods, older.periods) }
+    return deepEqual(merged, existing)
+      ? { action: 'skip', row: existing }
+      : { action: 'update', row: merged as unknown as T }
   }
 
   const newer = incomingIsNewer ? incoming : existing

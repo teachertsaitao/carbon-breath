@@ -95,6 +95,32 @@ export interface DailyLog extends SyncFields {
   note: string
 }
 
+// ── 長咳嗽 ───────────────────────────────────────────
+
+/**
+ * 長咳嗽的時段：
+ * evening 晚上 22–02、midnight 半夜 02–04、dawn 清晨 04–07、morning 早晨 07–09、
+ * forenoon 上午 10–12、other 其他時間（09–10、12–22）
+ */
+export type CoughPeriod = 'evening' | 'midnight' | 'dawn' | 'morning' | 'forenoon' | 'other'
+
+export interface PeriodCough {
+  /** 這個時段長咳嗽幾次 */
+  count: number
+  /** 其中有沒有因為進食（吃東西、喝水）而咳的；次數是 0 時一定是 false */
+  eating: boolean
+}
+
+/**
+ * 長咳嗽紀錄，一晚一筆，id 就是這一晚開始的日期（YYYY-MM-DD）。
+ * 一晚＝那天晚上 22:00 到隔天晚上 22:00：晚上、半夜、清晨、早晨、上午五個時段，加上其他時間。
+ * 有這一筆就代表這一晚有記錄（全部是 0 也算：表示整晚沒有長咳嗽）。
+ */
+export interface NightCough extends SyncFields {
+  night: string
+  periods: Record<CoughPeriod, PeriodCough>
+}
+
 // ── 設定 ─────────────────────────────────────────────
 
 export interface Thresholds {
@@ -198,5 +224,7 @@ export interface BackupFile {
     weights: WeightRecord[]
     medications: Medication[]
     medLogs: MedLog[]
+    /** v0.3.0 起才有；比較舊的備份檔沒有這一項 */
+    nightCoughs: NightCough[]
   }
 }

@@ -3,6 +3,7 @@
 import { evaluateAll } from './alerts'
 import { dateRange, daysBetween, formatTime, isDateKey } from './dates'
 import { SIGN_LABEL, STATE_LABEL } from './labels'
+import { busiestPeriods, PERIOD_LABEL, summarizeNights, type LongCoughSummary } from './longCough'
 import { currentBaseline, dailyDeepSummaries, isCounted, median, type Baseline, type DaySummary } from './stats'
 import type {
   AlertLevel,
@@ -11,6 +12,7 @@ import type {
   CoughLevel,
   DailyLog,
   Energy,
+  NightCough,
   PetProfile,
   Settings,
   Thresholds,
@@ -36,6 +38,11 @@ export interface ReportDay {
 /** 每日表格的一列：一天，或是一段連續好幾天都沒有紀錄的空白 */
 export type ReportRow =
   | { kind: 'day'; day: ReportDay }
+  | { kind: 'gap'; from: string; to: string; count: number }
+
+/** 長咳嗽表格的一列：一晚（record 是 null 表示那一晚沒有紀錄），或一段連續好幾晚都沒有紀錄的空白 */
+export type NightRow =
+  | { kind: 'night'; night: string; record: NightCough | null }
   | { kind: 'gap'; from: string; to: string; count: number }
 
 /** 報告最後列出來的個別紀錄：有警示的、不是熟睡時量的、有寫備註的 */
@@ -74,6 +81,12 @@ export interface ReportData {
   energy: Record<Energy, number>
   days: ReportDay[]
   entries: ReportEntry[]
+  /** 長咳嗽：報告期間裡每一晚（以晚上 22:00 那天的日期算）的紀錄 */
+  longCough: {
+    /** 期間裡的每一晚，由舊到新；沒有紀錄的是 null */
+    nights: { night: string; record: NightCough | null }[]
+    summary: LongCoughSummary
+  }
 }
 
 /** 檢查報告的日期範圍；沒問題回傳 null，有問題回傳要顯示給使用者的說明。 */
@@ -92,6 +105,7 @@ export function buildReport(
   from: string,
   to: string,
   generatedOn: string,
+  nightCoughs: NightCough[] = [],
 ): ReportData {
   const t = settings.thresholds
   const live = breaths.filter((r) => !r.deletedAt)
@@ -158,6 +172,11 @@ export function buildReport(
     if (l.energy) energy[l.energy]++
   }
 
+  // 長咳嗽：從 from 那天晚上到 to 那天晚上，每一晚一列（to 那一晚可能還沒開始或還沒結束）
+  const nightByDate = new Map(nightCoughs.filter((n) => !n.deletedAt).map((n) => [n.night, n]))
+  const nights = dateRange(from, to).map((night) => ({ night, record: nightByDate.get(night) ?? null }))
+  const recorded = nights.flatMap((n) => (n.record ? [n.record] : []))
+
   return {
     pet: settings.pet,
     from,
@@ -180,7 +199,29 @@ export function buildReport(
     energy,
     days,
     entries,
+    longCough: { nights, summary: summarizeNights(recorded) },
   }
+}
+
+/** 長咳嗽表格要畫哪些列：連續 2 晚以上沒有紀錄，合成一列「這幾晚沒有紀錄」 */
+export function nightRows(nights: { night: string; record: NightCough | null }[], minGap = 2): NightRow[] {
+  const rows: NightRow[] = []
+  let run: string[] = []
+  const flush = () => {
+    if (run.length >= minGap) rows.push({ kind: 'gap', from: run[0], to: run[run.length - 1], count: run.length })
+    else for (const night of run) rows.push({ kind: 'night', night, record: null })
+    run = []
+  }
+  for (const n of nights) {
+    if (n.record) {
+      flush()
+      rows.push({ kind: 'night', night: n.night, record: n.record })
+    } else {
+      run.push(n.night)
+    }
+  }
+  flush()
+  return rows
 }
 
 /** 這一天是不是完全沒有紀錄：沒有量呼吸，每日紀錄也什麼都沒填 */
@@ -247,4 +288,15 @@ export function countsText<K extends string>(counts: Record<K, number>, labels: 
     .filter((k) => counts[k] > 0)
     .map((k) => `${labels[k]} ${counts[k]} 天`)
     .join('、')
+}
+
+/** 摘要裡的長咳嗽，例如「10 晚有紀錄，共 23 次（最多：半夜 9 次）」；整段期間都沒有紀錄回傳空字串 */
+export function longCoughText(lc: ReportData['longCough']): string {
+  const s = lc.summary
+  if (s.recordedNights === 0) return ''
+  if (s.total === 0) return `${s.recordedNights} 晚有紀錄，都沒有長咳嗽`
+  const top = busiestPeriods(s.byPeriod)
+  const topText =
+    top.length > 0 && top.length <= 2 ? `（最多：${top.map((p) => `${PERIOD_LABEL[p]} ${s.byPeriod[p]} 次`).join('、')}）` : ''
+  return `${s.recordedNights} 晚有紀錄，共 ${s.total} 次${topText}`
 }
