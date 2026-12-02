@@ -1,6 +1,6 @@
 // 頁面外框與底部分頁列。
 
-import { ChartLine, ClipboardList, House, Settings } from 'lucide-react'
+import { AudioWaveform, ClipboardList, House, Settings, Wind } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { navigate, type Route } from '../lib/router'
 
@@ -34,7 +34,8 @@ export function Page({ title, aside, children, extraBottom = 0 }: PageProps) {
 const TABS = [
   { name: 'home', path: '/', label: '首頁', Icon: House },
   { name: 'daily', path: '/daily', label: '每日紀錄', Icon: ClipboardList },
-  { name: 'trends', path: '/trends', label: '趨勢', Icon: ChartLine },
+  { name: 'breath', path: '/breath', label: '呼吸', Icon: Wind },
+  { name: 'cough', path: '/cough', label: '咳嗽', Icon: AudioWaveform },
   { name: 'settings', path: '/settings', label: '設定', Icon: Settings },
 ] as const
 

@@ -241,7 +241,7 @@ export function DailyScreen({ date }: { date: string | null }) {
           onClick={() => navigate('/cough')}
           className="mt-3 flex h-11 items-center gap-0.5 text-[15px] font-bold text-fg-2 underline underline-offset-4"
         >
-          長咳嗽要分時段記，請到「長咳嗽」頁
+          長咳嗽要分時段記，請到「咳嗽」頁
           <ChevronRight size={18} aria-hidden />
         </button>
       </Section>

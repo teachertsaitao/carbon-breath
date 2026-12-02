@@ -1,30 +1,22 @@
-// 趨勢：呼吸次數、咳嗽、長咳嗽的圖表（7／14／30 天），下面是這段期間的每一筆呼吸紀錄。
+// 呼吸頁籤：量呼吸、手動補登的入口，呼吸次數趨勢圖（7／14／30 天），下面是這段期間的每一筆呼吸紀錄。
+// （檔名沿用 Trends.tsx：以前這一頁叫「趨勢」，咳嗽的圖表在 v0.4.0 搬到「咳嗽」頁籤。）
 
 import { Plus, Siren, TriangleAlert } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { AlertCard } from '../components/AlertCard'
-import { CoughChart } from '../components/charts/CoughChart'
-import { LongCoughChart } from '../components/charts/LongCoughChart'
 import { SrrChart } from '../components/charts/SrrChart'
 import { Page } from '../components/Layout'
 import { RecordFields, type RecordFieldValues } from '../components/RecordFields'
 import { Button, ChoiceGroup, Notice, Sheet } from '../components/ui'
 import { evaluateAll } from '../lib/alerts'
 import { addDays, formatDateRelative, formatTime, toDateKey } from '../lib/dates'
-import { deleteBreath, restoreBreath, updateBreath, useBreaths, useDailyLogs, useNightCoughs, useSettings } from '../lib/db'
+import { deleteBreath, restoreBreath, updateBreath, useBreaths, useSettings } from '../lib/db'
 import { usePref } from '../lib/device'
 import { useNow } from '../lib/hooks'
-import { MODE_LABEL, STATE_LABEL } from '../lib/labels'
-import { currentNight } from '../lib/longCough'
+import { MODE_LABEL, STATE_LABEL, TREND_RANGES } from '../lib/labels'
 import { navigate } from '../lib/router'
 import { currentBaseline } from '../lib/stats'
 import type { AlertLevel, AlertResult, BreathRecord, Settings } from '../lib/types'
-
-const RANGES = [
-  { value: '7', label: '7 天' },
-  { value: '14', label: '14 天' },
-  { value: '30', label: '30 天' },
-]
 
 function RecordRow({ record, level, onOpen }: { record: BreathRecord; level: AlertLevel; onOpen: () => void }) {
   return (
@@ -150,11 +142,9 @@ function RecordSheet({ record, alert, settings, onClose, onDeleted }: RecordShee
   )
 }
 
-export function TrendsScreen() {
+export function BreathScreen() {
   const settings = useSettings()
   const breaths = useBreaths()
-  const logs = useDailyLogs()
-  const nights = useNightCoughs()
   const now = useNow()
   const [range, setRange] = usePref('trendRange', '7')
   const [openId, setOpenId] = useState<string | null>(null)
@@ -171,7 +161,7 @@ export function TrendsScreen() {
     [settings, breaths],
   )
 
-  if (!settings || !breaths || !logs || !nights || !alerts) return <Page title="趨勢">{null}</Page>
+  if (!settings || !breaths || !alerts) return <Page title="呼吸">{null}</Page>
 
   const today = toDateKey(now)
   const days = range === '14' ? 14 : range === '30' ? 30 : 7
@@ -190,7 +180,7 @@ export function TrendsScreen() {
 
   return (
     <Page
-      title="趨勢"
+      title="呼吸"
       aside={
         <button
           type="button"
@@ -201,30 +191,28 @@ export function TrendsScreen() {
         </button>
       }
     >
-      <ChoiceGroup label="顯示期間" options={RANGES} value={String(days)} onChange={(v) => v && setRange(v)} />
+      <div className="mb-5 flex gap-2.5">
+        <Button className="flex-1" onClick={() => navigate('/measure')}>
+          量呼吸
+        </Button>
+        <Button variant="secondary" onClick={() => navigate('/manual')}>
+          <Plus size={20} strokeWidth={2.5} aria-hidden />
+          手動補登
+        </Button>
+      </div>
 
-      <div className="mt-4 flex flex-col gap-4">
+      <ChoiceGroup label="顯示期間" options={TREND_RANGES} value={String(days)} onChange={(v) => v && setRange(v)} />
+
+      <div className="mt-4">
         <SrrChart breaths={breaths} days={days} today={today} thresholds={settings.thresholds} baseline={baseline} />
-        <CoughChart logs={logs} days={days} today={today} />
-        <LongCoughChart nights={nights} days={days} current={currentNight(now)} />
       </div>
 
       <section className="mt-7">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-[17px] font-bold">呼吸紀錄</h2>
-          <button
-            type="button"
-            onClick={() => navigate('/manual')}
-            className="flex h-11 items-center gap-1 text-[15px] font-bold text-fg-2 underline underline-offset-4"
-          >
-            <Plus size={18} strokeWidth={2.5} aria-hidden />
-            手動補登
-          </button>
-        </div>
+        <h2 className="text-[17px] font-bold">呼吸紀錄</h2>
 
         {byDate.size === 0 ? (
           <p className="mt-2 border-t border-line py-6 text-[15px] text-fg-2">
-            最近 {days} 天還沒有呼吸紀錄。回首頁按「量呼吸」開始第一筆。
+            最近 {days} 天還沒有呼吸紀錄。按上面的「量呼吸」開始第一筆。
           </p>
         ) : (
           [...byDate.entries()].map(([date, list]) => (

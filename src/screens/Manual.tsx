@@ -26,7 +26,7 @@ export function ManualScreen() {
 
   if (!settings) return <Page title="手動補登">{null}</Page>
 
-  const back = () => navigate('/trends', { replace: true })
+  const back = () => navigate('/breath', { replace: true })
 
   const save = async (skipOddCheck = false) => {
     const n = Number(rate)

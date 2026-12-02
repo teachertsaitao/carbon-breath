@@ -9,12 +9,12 @@ import { navigate, useRoute } from './lib/router'
 import { DailyScreen } from './screens/Daily'
 import { GuideScreen } from './screens/Guide'
 import { HomeScreen } from './screens/Home'
-import { LongCoughScreen } from './screens/LongCough'
+import { CoughScreen } from './screens/LongCough'
 import { ManualScreen } from './screens/Manual'
 import { MeasureScreen } from './screens/Measure'
 import { ReportScreen } from './screens/Report'
 import { SettingsScreen } from './screens/Settings'
-import { TrendsScreen } from './screens/Trends'
+import { BreathScreen } from './screens/Trends'
 
 export default function App() {
   useThemeSync()
@@ -55,7 +55,7 @@ export default function App() {
   const showTabs =
     route.name === 'home' ||
     route.name === 'daily' ||
-    route.name === 'trends' ||
+    route.name === 'breath' ||
     route.name === 'report' ||
     route.name === 'cough' ||
     route.name === 'settings'
@@ -67,13 +67,13 @@ export default function App() {
       {route.name === 'measure' && <MeasureScreen />}
       {route.name === 'manual' && <ManualScreen />}
       {route.name === 'daily' && <DailyScreen date={route.date} />}
-      {route.name === 'trends' && <TrendsScreen />}
-      {route.name === 'report' && <ReportScreen />}
-      {route.name === 'cough' && <LongCoughScreen night={route.night} />}
+      {route.name === 'breath' && <BreathScreen />}
+      {route.name === 'report' && <ReportScreen back={route.back} />}
+      {route.name === 'cough' && <CoughScreen night={route.night} />}
       {route.name === 'settings' && <SettingsScreen />}
       {route.name === 'guide' && <GuideScreen onDone={() => navigate('/settings', { replace: true })} />}
       {showTabs && (
-        <TabBar current={route.name === 'report' ? 'trends' : route.name === 'cough' ? 'home' : route.name} />
+        <TabBar current={route.name === 'report' ? route.back : route.name} />
       )}
       <UpdateBanner hidden={route.name === 'measure'} />
     </>

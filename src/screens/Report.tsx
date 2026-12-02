@@ -108,7 +108,7 @@ function PageZoom({ url, label, onClose }: { url: string; label: string; onClose
   )
 }
 
-export function ReportScreen() {
+export function ReportScreen({ back = 'breath' }: { back?: 'breath' | 'cough' }) {
   const settings = useSettings()
   const breaths = useBreaths()
   const logs = useDailyLogs()
@@ -210,11 +210,11 @@ export function ReportScreen() {
       <div className="no-print">
         <button
           type="button"
-          onClick={() => navigate('/trends')}
+          onClick={() => navigate(`/${back}`)}
           className="-ml-2 flex h-11 items-center gap-0.5 pr-3 text-[15px] font-medium text-fg-2"
         >
           <ChevronLeft size={20} aria-hidden />
-          趨勢
+          {back === 'cough' ? '咳嗽' : '呼吸'}
         </button>
         <h1 className="text-[28px] leading-tight font-bold">回診報告</h1>
         <p className="mt-1 mb-5 text-[15px] leading-relaxed text-fg-2">選一段期間，整理成 PDF 給獸醫師看。</p>

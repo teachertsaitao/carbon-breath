@@ -57,6 +57,13 @@ export const ACTIVITY_PRESETS = ['散步', '玩耍', '舔人']
 
 export const MODE_LABEL = { timed: '計時', quick: '快速', manual: '手動補登' } as const
 
+/** 呼吸、咳嗽頁的圖表可以看幾天（兩頁共用同一個設定） */
+export const TREND_RANGES = [
+  { value: '7', label: '7 天' },
+  { value: '14', label: '14 天' },
+  { value: '30', label: '30 天' },
+]
+
 /** 免責說明，首頁、說明頁、設定頁都會顯示同一段。 */
 export const DISCLAIMER = '這個 App 只是紀錄工具，不能取代獸醫師的判斷。有任何疑慮請直接聯絡醫師。'
 

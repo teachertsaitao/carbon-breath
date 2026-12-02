@@ -8,8 +8,9 @@ export type Route =
   | { name: 'measure' }
   | { name: 'manual' }
   | { name: 'daily'; date: string | null }
-  | { name: 'trends' }
-  | { name: 'report' }
+  | { name: 'breath' }
+  /** back：從哪一個分頁進來的，返回時回到那裡（#/report/cough 是從咳嗽頁進來） */
+  | { name: 'report'; back: 'breath' | 'cough' }
   | { name: 'cough'; night: string | null }
   | { name: 'settings' }
   | { name: 'guide' }
@@ -23,10 +24,11 @@ export function parseRoute(hash: string): Route {
       return { name: 'manual' }
     case 'daily':
       return { name: 'daily', date: /^\d{4}-\d{2}-\d{2}$/.test(parts[1] ?? '') ? parts[1] : null }
-    case 'trends':
-      return { name: 'trends' }
+    case 'breath':
+    case 'trends': // 舊版的網址
+      return { name: 'breath' }
     case 'report':
-      return { name: 'report' }
+      return { name: 'report', back: parts[1] === 'cough' ? 'cough' : 'breath' }
     case 'cough':
       return { name: 'cough', night: /^\d{4}-\d{2}-\d{2}$/.test(parts[1] ?? '') ? parts[1] : null }
     case 'settings':

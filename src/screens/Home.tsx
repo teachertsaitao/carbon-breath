@@ -166,7 +166,7 @@ export function HomeScreen() {
             label="今天量呼吸"
             detail={status.today.total > 0 ? `其中熟睡時 ${status.today.deep} 次` : undefined}
             value={status.today.total > 0 ? `${status.today.total} 次` : '還沒量'}
-            onClick={() => navigate('/trends')}
+            onClick={() => navigate('/breath')}
           />
           <Row
             label="今天的每日紀錄"

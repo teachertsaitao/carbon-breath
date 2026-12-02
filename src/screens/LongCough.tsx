@@ -1,14 +1,21 @@
-// 長咳嗽：一晚一頁（晚上 22:00 到隔天晚上 22:00）。
-// 晚上、半夜、清晨、早晨、上午、其他時間各一列，咳一次就按一下＋，馬上存起來；按錯了按－。
-// 有次數的時段可以勾「有因為進食」。
+// 咳嗽頁籤（檔名沿用 LongCough.tsx）。由上往下：
+// 1. 長咳嗽：一晚一頁（晚上 22:00 到隔天晚上 22:00），六個時段各一列，咳一次就按一下＋，按錯了按－，
+//    有次數的時段可以勾「有因為進食」。
+// 2. 今天整天大約咳幾次：跟每日紀錄裡的咳嗽是同一個欄位。
+// 3. 趨勢：長咳嗽、咳嗽的圖表（7／14／30 天）。
+// 4. 前幾晚的長咳嗽：點一晚可以補記或修改。
 
 import { ChevronLeft, ChevronRight, Minus, Plus } from 'lucide-react'
+import { CoughChart } from '../components/charts/CoughChart'
+import { LongCoughChart } from '../components/charts/LongCoughChart'
 import { Page } from '../components/Layout'
-import { Button, CheckRow, Notice } from '../components/ui'
-import { addDays, isDateKey } from '../lib/dates'
-import { changeNightCough, confirmNoLongCough, useNightCoughs } from '../lib/db'
-import { vibrate } from '../lib/device'
+import { Button, CheckRow, ChipGroup, ChoiceGroup, Notice } from '../components/ui'
+import { coughComparison } from '../lib/alerts'
+import { addDays, isDateKey, toDateKey } from '../lib/dates'
+import { changeNightCough, confirmNoLongCough, saveDailyLog, useDailyLogs, useNightCoughs } from '../lib/db'
+import { usePref, vibrate } from '../lib/device'
 import { useNow } from '../lib/hooks'
+import { COUGH_CONTEXT_LABEL, COUGH_CONTEXTS, COUGH_LABEL, COUGH_LEVELS, TREND_RANGES } from '../lib/labels'
 import {
   COUGH_PERIODS,
   PERIOD_LABEL,
@@ -100,111 +107,159 @@ function PeriodRow({
   )
 }
 
-export function LongCoughScreen({ night: nightParam }: { night: string | null }) {
+export function CoughScreen({ night: nightParam }: { night: string | null }) {
   const now = useNow()
   const nights = useNightCoughs()
+  const logs = useDailyLogs()
+  const [range, setRange] = usePref('trendRange', '7')
   const current = currentNight(now)
   const night = nightParam && isDateKey(nightParam) && nightParam <= current ? nightParam : current
   const isCurrent = night === current
   const nowPeriod = periodAt(now).period
 
-  if (!nights) return <Page title="長咳嗽">{null}</Page>
+  if (!nights || !logs) return <Page title="咳嗽">{null}</Page>
 
   const record = nights.find((n) => n.night === night)
   const total = record ? nightTotal(record) : 0
   const eating = record ? eatingPeriods(record) : []
   const go = (target: string) => navigate(target === current ? '/cough' : `/cough/${target}`, { replace: true })
 
+  // 今天整天大約咳幾次：跟每日紀錄裡的是同一個欄位
+  const today = toDateKey(now)
+  const todayLog = logs.find((l) => l.date === today)
+  const todayCough = todayLog?.cough ?? null
+  const coughMore = coughComparison(logs, today).more
+  const days = range === '14' ? 14 : range === '30' ? 30 : 7
+
   // 前幾晚：從前一晚往回算
   const byNight = new Map(nights.map((n) => [n.night, n]))
   const recent = Array.from({ length: RECENT_NIGHTS }, (_, i) => addDays(current, -(i + 1)))
 
   return (
-    <main
-      className="mx-auto w-full max-w-[480px] px-5"
-      style={{
-        paddingTop: 'calc(env(safe-area-inset-top, 0px) + 10px)',
-        paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 92px)',
-      }}
+    <Page
+      title="咳嗽"
+      aside={
+        <button
+          type="button"
+          onClick={() => navigate('/report/cough')}
+          className="h-10 rounded-xl bg-surface-2 px-3.5 text-[15px] font-bold text-fg"
+        >
+          回診報告
+        </button>
+      }
     >
-      <button
-        type="button"
-        onClick={() => navigate('/')}
-        className="-ml-2 flex h-11 items-center gap-0.5 pr-3 text-[15px] font-medium text-fg-2"
-      >
-        <ChevronLeft size={20} aria-hidden />
-        首頁
-      </button>
-      <h1 className="text-[28px] leading-tight font-bold">長咳嗽</h1>
-      <p className="mt-1 text-[15px] leading-relaxed text-fg-2">咳一次就按一下＋，馬上存起來；按錯了按－。</p>
+      <section>
+        <h2 className="text-xl leading-snug font-bold">長咳嗽</h2>
+        <p className="mt-1 text-[15px] leading-relaxed text-fg-2">咳一次就按一下＋，馬上存起來；按錯了按－。</p>
 
-      {/* 換一晚 */}
-      <div className="mt-5 flex items-center gap-2">
-        <button
-          type="button"
-          aria-label="前一晚"
-          onClick={() => go(addDays(night, -1))}
-          className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-surface-2 text-fg"
-        >
-          <ChevronLeft size={24} aria-hidden />
-        </button>
-        <div className="min-w-0 flex-1 text-center">
-          <p className="text-[17px] leading-snug font-bold" data-testid="night-title">
-            {nightTitle(night)}
-          </p>
-          <p className="mt-0.5 text-sm text-fg-2">
-            {isCurrent ? '現在這一晚（晚上 10 點換下一晚）' : '晚上 10 點起算的 24 小時'}
-          </p>
+        {/* 換一晚 */}
+        <div className="mt-4 flex items-center gap-2">
+          <button
+            type="button"
+            aria-label="前一晚"
+            onClick={() => go(addDays(night, -1))}
+            className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-surface-2 text-fg"
+          >
+            <ChevronLeft size={24} aria-hidden />
+          </button>
+          <div className="min-w-0 flex-1 text-center">
+            <p className="text-[17px] leading-snug font-bold" data-testid="night-title">
+              {nightTitle(night)}
+            </p>
+            <p className="mt-0.5 text-sm text-fg-2">
+              {isCurrent ? '現在這一晚（晚上 10 點換下一晚）' : '晚上 10 點起算的 24 小時'}
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-label="後一晚"
+            disabled={isCurrent}
+            onClick={() => go(addDays(night, 1))}
+            className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-surface-2 text-fg disabled:opacity-30"
+          >
+            <ChevronRight size={24} aria-hidden />
+          </button>
         </div>
-        <button
-          type="button"
-          aria-label="後一晚"
-          disabled={isCurrent}
-          onClick={() => go(addDays(night, 1))}
-          className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-surface-2 text-fg disabled:opacity-30"
-        >
-          <ChevronRight size={24} aria-hidden />
-        </button>
-      </div>
 
-      <div className="mt-4 flex flex-col gap-2.5">
-        {COUGH_PERIODS.map((period) => (
-          <PeriodRow
-            key={`${night}-${period}`}
-            night={night}
-            period={period}
-            record={record}
-            isNow={isCurrent && period === nowPeriod}
-          />
-        ))}
-      </div>
+        <div className="mt-4 flex flex-col gap-2.5">
+          {COUGH_PERIODS.map((period) => (
+            <PeriodRow
+              key={`${night}-${period}`}
+              night={night}
+              period={period}
+              record={record}
+              isNow={isCurrent && period === nowPeriod}
+            />
+          ))}
+        </div>
 
-      <div className="mt-4" role="status" data-testid="night-summary">
-        {!record ? (
-          <Notice>
-            <p>這一晚還沒有紀錄。咳一次就按一下＋；整晚都沒有長咳嗽的話，按下面的按鈕記下來，回診報告才分得出「沒有咳」和「沒有記」。</p>
-          </Notice>
-        ) : total === 0 ? (
-          <Notice tone="ok">
-            <p className="font-medium">已記錄：這一晚沒有長咳嗽。</p>
-          </Notice>
-        ) : (
-          <Notice>
-            <p className="font-bold">這一晚共 {total} 次</p>
-            {eating.length > 0 && (
-              <p className="mt-0.5">有因為進食：{eating.map((p) => PERIOD_LABEL[p]).join('、')}</p>
-            )}
-          </Notice>
+        <div className="mt-4" role="status" data-testid="night-summary">
+          {!record ? (
+            <Notice>
+              <p>這一晚還沒有紀錄。咳一次就按一下＋；整晚都沒有長咳嗽的話，按下面的按鈕記下來，回診報告才分得出「沒有咳」和「沒有記」。</p>
+            </Notice>
+          ) : total === 0 ? (
+            <Notice tone="ok">
+              <p className="font-medium">已記錄：這一晚沒有長咳嗽。</p>
+            </Notice>
+          ) : (
+            <Notice>
+              <p className="font-bold">這一晚共 {total} 次</p>
+              {eating.length > 0 && (
+                <p className="mt-0.5">有因為進食：{eating.map((p) => PERIOD_LABEL[p]).join('、')}</p>
+              )}
+            </Notice>
+          )}
+        </div>
+        {!record && (
+          <Button variant="secondary" className="mt-3 w-full" onClick={() => void confirmNoLongCough(night)}>
+            這一晚沒有長咳嗽
+          </Button>
         )}
-      </div>
-      {!record && (
-        <Button variant="secondary" className="mt-3 w-full" onClick={() => void confirmNoLongCough(night)}>
-          這一晚沒有長咳嗽
-        </Button>
-      )}
+      </section>
 
-      <section className="mt-7">
-        <h2 className="text-[17px] font-bold">前幾晚</h2>
+      <section className="mt-9" data-testid="today-cough">
+        <h2 className="text-xl leading-snug font-bold">今天整天大約咳幾次</h2>
+        <p className="mt-1 mb-3 text-[15px] leading-relaxed text-fg-2">跟「每日紀錄」裡的咳嗽是同一個，填哪邊都可以。</p>
+        <ChoiceGroup
+          label="咳嗽次數"
+          columns={2}
+          clearable
+          options={COUGH_LEVELS.map((v) => ({ value: v, label: COUGH_LABEL[v] }))}
+          value={todayCough}
+          onChange={(cough) =>
+            void saveDailyLog(today, { cough, ...(cough === 'none' || cough === null ? { coughContexts: [] } : {}) })
+          }
+        />
+        {todayCough != null && todayCough !== 'none' && (
+          <div className="mt-4">
+            <p className="mb-2 text-[15px] font-medium text-fg-2">常在什麼時候咳（可複選）</p>
+            <ChipGroup
+              label="咳嗽的情境"
+              options={COUGH_CONTEXTS.map((v) => ({ value: v, label: COUGH_CONTEXT_LABEL[v] }))}
+              values={todayLog?.coughContexts ?? []}
+              onChange={(coughContexts) => void saveDailyLog(today, { coughContexts })}
+            />
+          </div>
+        )}
+        {coughMore && (
+          <div className="mt-4">
+            <Notice tone="warn">今天咳嗽比過去 7 天平均多，請同時留意睡眠呼吸次數。</Notice>
+          </div>
+        )}
+      </section>
+
+      <section className="mt-9">
+        <h2 className="mb-3 text-xl leading-snug font-bold">趨勢</h2>
+        <ChoiceGroup label="顯示期間" options={TREND_RANGES} value={String(days)} onChange={(v) => v && setRange(v)} />
+        <div className="mt-4 flex flex-col gap-4">
+          <LongCoughChart nights={nights} days={days} current={current} />
+          <CoughChart logs={logs} days={days} today={today} />
+        </div>
+      </section>
+
+      <section className="mt-9">
+        <h2 className="text-xl leading-snug font-bold">前幾晚的長咳嗽</h2>
         <div className="mt-2 border-b border-line">
           {recent.map((n) => {
             const r = byNight.get(n)
@@ -213,7 +268,10 @@ export function LongCoughScreen({ night: nightParam }: { night: string | null })
               <button
                 key={n}
                 type="button"
-                onClick={() => go(n)}
+                onClick={() => {
+                  go(n)
+                  window.scrollTo(0, 0)
+                }}
                 aria-current={n === night ? 'true' : undefined}
                 className={`flex min-h-14 w-full items-center gap-3 border-t border-line py-2 text-left ${
                   n === night ? 'font-bold' : ''
@@ -228,8 +286,8 @@ export function LongCoughScreen({ night: nightParam }: { night: string | null })
             )
           })}
         </div>
-        <p className="mt-3 text-sm leading-relaxed text-fg-2">每晚各時段的次數會放進回診報告，趨勢頁也看得到。</p>
+        <p className="mt-3 text-sm leading-relaxed text-fg-2">點一晚可以補記或修改。每晚各時段的次數也會放進回診報告。</p>
       </section>
-    </main>
+    </Page>
   )
 }

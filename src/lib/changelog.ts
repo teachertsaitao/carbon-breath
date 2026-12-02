@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.4.0',
+    date: '2026-12-02',
+    items: [
+      '「呼吸」「咳嗽」各自一個分頁（原本的「趨勢」改叫「呼吸」）',
+      '呼吸頁最上面可以直接量呼吸、手動補登',
+      '咳嗽頁放在一起：長咳嗽計數、今天整天大約咳幾次、咳嗽圖表、前幾晚的長咳嗽',
+      '回診報告在呼吸、咳嗽兩頁都有入口，返回時回到原本那一頁',
+    ],
+  },
+  {
     version: '0.3.0',
     date: '2026-12-02',
     items: [
